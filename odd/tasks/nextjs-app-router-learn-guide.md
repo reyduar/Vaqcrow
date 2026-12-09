@@ -147,3 +147,12 @@ Medición previa en el artículo (grep, case-insensitive): CSR 0 menciones, hidr
 - PR #623 abierta con la cuenta `reyduar` (token solo para ese comando; la activa de `gh`, `aduartekopiustech`, no es colaboradora).
 - CI: `Quality gates` falló por un test ajeno: `marketplace.route.test.ts:302` (`expected 'refunding' to be 'funding'`), fixture con `deadline` 2026-12-01 contra el reloj real. El `verify` local había pasado por la caché de turbo; corrido sin caché, falla igual.
 - Decisión del owner: fix aparte → PR #624 (`fix/api-marketplace-test-expired-deadline`, reloj fijado con `vi.useFakeTimers`), CI verde, mergeada 2026-12-09 (`e7cfe41`). `main` se trajo a esta rama.
+
+### L13 — Publicado y verificado en el entorno desplegado (2026-12-09)
+
+- PR #623 mergeada (`db6f90c`, 2026-12-09T17:05:18Z). Railway no se pudo consultar (`railway status` → «You do not have access to this resource»); el despliegue se comprobó por el endpoint después de la seed.
+- MCP de Supabase agregado a Gentle Shell (`~/.gentle-shell/agent/mcp.json`, mismo `project_ref` que `opencode.json`); el owner inició sesión.
+- Seed aplicada al remoto con `apply_migration` y el cuerpo del archivo; el MCP registró la versión `20261209171752` y se alineó a **`20261127120000`** (precedente: el historial lleva la versión del repo). Última entrada del historial: `20261127120000 — seed_blog_post_nextjs_guide`, después de `20261023120000 — seed_blog_post_react_essentials`. Sin cambios de esquema, grants ni RLS.
+- Fila remota: `guia-nextjs-app-router` → `blog/guia-nextjs-app-router.md`, título «Next.js App Router: guía de estudio con el curso oficial», `published_at` 2026-11-27T12:00:00Z; 9 posts publicados.
+- API desplegada (`https://api-production-c07f.up.railway.app`): `GET /blog` → 9 posts, la guía primero; `GET /blog/guia-nextjs-app-router` → **200**, 308.330 B, `tags` desde el archivo, `## Índice`, `## Autoría` y la ampliación de los capítulos 7–9 presentes (prueba de que la imagen desplegada trae el artículo).
+- Web: `https://www.vaqcrow.com/blog/guia-nextjs-app-router` → 200 (renderiza en el cliente; la fuente verificada es la API).
