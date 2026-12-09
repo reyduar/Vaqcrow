@@ -22,7 +22,7 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 - [x] T1 — Un capítulo por writer: `odd/tasks/nextjs-app-router-learn-guide-parts/chNN.md` para N = 00…16, escrito en tramos cortos. `S1-S5,S8,S10` · delegated · —
 - [x] T6 — Ensamblado: artículo final con frontmatter, introducción, índice, cierre y autoría. `S1,S2,S9` · delegated · —
 - [x] T7 — Publicación: seed, pgTAP, gates de copy e índice, README, wiki. `S6,S7` · delegated · —
-- [~] T8 — Verificación final (verify OK; `test:db` pendiente: Docker no corre) (`pnpm run verify`, `pnpm run test:db` si Docker corre). `S1-S10` · parent · —
+- [x] T8 — Verificación final (verify OK; pgTAP de la seed PASS en local; remoto pendiente del despliegue) (`pnpm run verify`, `pnpm run test:db` si Docker corre). `S1-S10` · parent · —
 
 ## Log
 
@@ -105,3 +105,11 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 - `pnpm run verify` → **exit 0** (lint, typecheck, test, build, boundaries; `test:boundaries` 191 passed), corrido por el padre.
 - Pendiente: `pnpm run test:db` / pgTAP de la seed (Docker apagado); merge y despliegue de la API; aplicar la seed al remoto después del despliegue y verificar `GET /blog/guia-nextjs-app-router`.
 - Slices: `2f7aabd` (borradores), `89e8331` (artículo + índice), commit de publicación (seed, pgTAP, gates, README, wiki).
+
+### L9 — Seed probada en el stack local (2026-11-27)
+
+- Owner levantó Docker; el stack de Supabase estaba `exited` y se levantó con `pnpm run env:docker:up` (autorizado en AGENTS.md para probar migraciones), que también reconstruyó la imagen local de la API con esta rama.
+- `npx supabase migration up --local` aplicó `20261127120000_seed_blog_post_nextjs_guide.sql`.
+- `npx supabase test db --local supabase/tests/blog_post_nextjs_guide_seed.sql` → **PASS, 6/6**. (Solo el test de esta unidad; la suite completa tiene fallas previas por datos acumulados, ver React Essentials L12.)
+- API local: `GET /blog` → 9 posts, `guia-nextjs-app-router` primero; `GET /blog/guia-nextjs-app-router` → **200**, 262.623 B, título desde la fila, `tags` desde el archivo, `## Índice` y `## Autoría` presentes.
+- Pendiente: push/PR y merge (owner), despliegue de la API, seed al remoto después del despliegue y verificación de `GET /blog/guia-nextjs-app-router` en el entorno desplegado.
