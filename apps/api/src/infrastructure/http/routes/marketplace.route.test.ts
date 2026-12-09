@@ -1,6 +1,6 @@
 import { parseCampaignDetail, parseMarketplaceCampaignList } from "@vaqcrow/contracts";
 import type { FastifyInstance } from "fastify";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CampaignDetailRecord,
   CampaignDetailRepositoryPort
@@ -260,6 +260,21 @@ describe("GET /marketplace/campaigns/:campaignId/image", () => {
 
 describe("GET /marketplace/campaigns/:campaignId", () => {
   const url = `/marketplace/campaigns/${RECORD.campaignId}`;
+  /**
+   * The detail derives its lifecycle status from the wall clock: an `open`
+   * under-goal campaign past its `deadline` reads `refunding`, not `funding`.
+   * The route lets the use case default to `new Date()`, so the case pins the
+   * date instead of depending on the day CI runs (the fixture deadline is
+   * 2026-12-01, which the real clock passed). Only `Date` is faked so
+   * Fastify's real timers keep running.
+   */
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-11-01T00:00:00.000Z"), toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("links the vault to the explorer from the configured base, or null without one (#438/WU3)", async () => {
     app = buildApp({
