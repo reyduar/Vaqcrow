@@ -1496,6 +1496,142 @@ En el App Router los componentes son, por defecto, componentes de servidor. Eso 
 
 La contrapartida, que el curso no subraya: un componente de servidor no tiene estado ni interactividad. Cuando hace falta un botón, un formulario o un efecto, ahí empieza el territorio de `"use client"`.
 
+#### React Server Components: componentes que se ejecutan en el servidor
+
+Un React Server Component (RSC) es un componente que se ejecuta en el servidor. Lo que lo define no es dónde se ve sino dónde corre su código y cuánto de ese código viaja: un RSC nunca llega al navegador como código, sólo viaja su resultado ya renderizado, serializado en un formato compacto que Next.js llama **RSC Payload**. Ese payload lleva además los huecos donde van los componentes de cliente y las props que se les pasan.
+
+De ahí salen tres consecuencias prácticas:
+
+- El peso de un RSC no se mide en kilobytes de bundle. Una librería de Markdown de 200 KB usada en un componente de servidor no se descarga nunca.
+- Puede leer lo que sólo existe del lado del servidor —base de datos, sistema de archivos, variables de entorno, un servicio interno— durante su propio render, sin una capa de API que primero exponga el dato.
+- Puede ser `async` y esperar una `Promise`, que es exactamente lo que aprovecha este capítulo para consultar con SQL.
+
+En el App Router el RSC es el valor por defecto: un archivo sin directiva es un componente de servidor, no hace falta declarar nada.
+
+```tsx
+// app/dashboard/page.tsx — sin directiva: es un Server Component
+import { fetchRevenue } from '@/app/lib/data';
+
+export default async function Page() {
+  const revenue = await fetchRevenue();
+  return <RevenueChart revenue={revenue} />;
+}
+```
+
+El costo: un RSC no tiene estado, ni efectos, ni manejadores de eventos, ni acceso a las API del navegador. Y no se re-renderiza porque el usuario haga clic: se vuelve a renderizar cuando el servidor vuelve a renderizar la ruta —una navegación, un refresco, una revalidación—.
+
+> [!warning] RSC no es lo mismo que SSR
+> Que un componente sea RSC habla de **dónde corre su código**; «renderizado en el servidor» (SSR) habla de **cómo se produjo el HTML**. Un Client Component también se renderiza en el servidor para producir el HTML inicial y después se ejecuta otra vez en el navegador al hidratarse. Son dos preguntas independientes y se mezclan todo el tiempo; la segunda abre el capítulo 8.
+
+#### Client Components: la directiva `"use client"`
+
+Un Client Component es un componente que utiliza `"use client"`. La directiva va en la primera línea del archivo, arriba de cualquier import (comillas simples o dobles, nunca backticks), y lo que hace no es «marcar este componente» sino cortar el grafo de módulos: todo lo que ese archivo importa y todo lo que renderiza directamente entra también al bundle del cliente. Por eso se pone una vez, en la raíz de la parte interactiva, y no en cada botón.
+
+Se necesita cuando el componente usa:
+
+- estado y manejadores de eventos (`useState`, `onClick`, `onChange`);
+- efectos y lógica de ciclo de vida (`useEffect`);
+- hooks propios, que sólo existen del lado del cliente;
+- API que sólo existen en el navegador (`localStorage`, `window`, `navigator.geolocation`).
+
+```tsx
+// app/ui/counter.tsx
+'use client';
+
+import { useState } from 'react';
+
+export default function Counter() {
+  const [count, setCount] = useState(0);
+  return <button onClick={() => setCount(count + 1)}>{count} clics</button>;
+}
+```
+
+Un detalle que el nombre engaña: «cliente» no significa «sólo en el navegador». Un Client Component se renderiza primero en el servidor para producir su HTML y después se ejecuta otra vez en el navegador al hidratarse; por eso el mismo `console.log` aparece en la terminal y en la consola del navegador. Lo que lo distingue es que su código **sí** viaja al navegador.
+
+> [!note] No todo lo interactivo necesita la directiva
+> `<details>` abre y cierra, un `<form>` que apunta a una Server Action se envía, `<video controls>` reproduce: todo eso lo aporta el navegador. La directiva se justifica cuando el comportamiento depende de estado que cambia en el tiempo —un input controlado, un filtro en vivo, un botón que cambia de estado—.
+
+El costo es el opuesto al del RSC: cada archivo marcado suma JavaScript que el navegador tiene que descargar y ejecutar antes de que la pantalla responda. La estrategia es empujar la frontera hacia abajo —el botón y no la página— y dejar el resto como componentes de servidor.
+
+En la práctica del capítulo esto se ve por omisión: la página del dashboard y las tarjetas son presentacionales y no llevan directiva. La búsqueda y los formularios que el curso agrega más adelante (capítulos 10 y 11) son los que sí la necesitan.
+
+#### La frontera: qué cruza y cómo se compone
+
+La frontera entre servidor y cliente tiene dos reglas. El **código** cruza por imports: lo que un archivo `"use client"` importa se compila para el navegador. Los **datos** cruzan por props, y tienen que ser serializables: primitivos, arrays, objetos planos, `Promise` y elementos de React ya renderizados pasan; una función no. Pasar un `onClick` desde un componente de servidor a uno de cliente lanza una excepción, porque una función no se puede serializar. La excepción es una Server Function marcada con `'use server'`, que cruza como referencia.
+
+> [!warning] Las props se serializan: es una salida de datos
+> Todo lo que se pasa a un Client Component viaja al navegador dentro del RSC Payload. Pasar un objeto con un secreto, una fila entera con columnas internas o un cliente de base ya conectado no es un atajo: es una fuga. Se pasa lo mínimo, con la forma que la UI necesita —la lista de campos que la pantalla muestra, no el registro completo—.
+
+La composición resuelve el caso que parece imposible: meter un componente de servidor adentro de uno de cliente. Un elemento de React renderizado sí es serializable, así que el servidor puede pasarle a un Client Component **otro componente de servidor como `children`**. El cliente no importa nada del servidor: recibe el contenido ya renderizado y lo coloca donde su implementación dice.
+
+```tsx
+// app/ui/modal.tsx — el marco es de cliente
+'use client';
+
+import type { ReactNode } from 'react';
+
+export function Modal({ title, children }: { title: ReactNode; children: ReactNode }) {
+  // estado, foco, cierre con Escape: cosas que requieren el navegador
+  return (
+    <div role="dialog">
+      <h2>{title}</h2>
+      {children}
+    </div>
+  );
+}
+```
+
+```tsx
+// app/page.tsx — Page y Cart son de servidor; Modal es de cliente
+export default function Page() {
+  return (
+    <Modal title="Tu carrito">
+      <Cart />
+    </Modal>
+  );
+}
+```
+
+Lo que no se puede es lo inverso: importar un componente de servidor desde un archivo `"use client"`. El import arrastra su código al bundle del cliente y ahí deja de ser un componente de servidor. Si el cliente necesita mostrar ese contenido, la vía es que se lo pasen ya renderizado como `children` o como prop.
+
+En la práctica del capítulo la frontera se ve en el dato: `fetchRevenue` devuelve filas planas y la página las pasa como `revenue={revenue}`. Eso cruza. Lo que no puede cruzar —y por eso el capítulo insiste en no consultar desde el cliente— es la función que consulta: si un componente de cliente importara `data.ts`, se llevaría al navegador `postgres.js` y la cadena de conexión.
+
+#### Hydration: cómo React le pone interactividad al HTML
+
+La hidratación es el proceso con el que React engancha los manejadores de eventos al HTML que ya vino del servidor, para volverlo interactivo. En la primera carga pasan tres cosas, en este orden: el HTML se muestra enseguida —una foto rápida, que todavía no responde a un clic—, el RSC Payload reconcilia el árbol de componentes, y el JavaScript de los Client Components se hidrata.
+
+Para hidratar, React vuelve a renderizar el árbol en el navegador y lo compara con el HTML recibido: espera que sean idénticos. Cuando no lo son hay un **hydration mismatch**. En desarrollo se ve como error; en cualquier caso no es un detalle cosmético, porque React no parchea las diferencias de atributos: se trata como un bug.
+
+Las causas frecuentes, según la guía oficial del error:
+
+- HTML mal anidado: un `<p>` dentro de otro `<p>`, un `<div>` dentro de un `<p>`, un `<a>` dentro de otro `<a>`.
+- Lógica de render basada en `typeof window !== 'undefined'`.
+- API del navegador usadas en el render (`window`, `localStorage`).
+- Valores que dependen del tiempo o del azar (`new Date()`, `Math.random()`).
+- Extensiones del navegador que modifican el HTML, CSS-in-JS mal configurado, o una CDN que reescribe la respuesta.
+
+El arreglo de fondo siempre es el mismo: que el render del servidor y el primero del cliente coincidan. Para lo que depende del navegador hay tres salidas: calcular el valor una vez en el servidor y pasarlo como prop; diferir ese pedazo al navegador (`dynamic(() => import('./x'), { ssr: false })` de `next/dynamic`, o el `<Suspense>` que el capítulo 9 desarrolla); o declarar con `suppressHydrationWarning` una diferencia intencional de un atributo o un texto.
+
+```tsx
+// Mal: el servidor y el navegador pueden formatear la misma fecha distinto
+'use client';
+
+export function InvoiceDate({ iso }: { iso: string }) {
+  return <time>{new Date(iso).toLocaleString()}</time>;
+}
+```
+
+```tsx
+// Bien: el servidor formatea una vez y el valor cruza como prop serializable
+// app/dashboard/page.tsx
+const rows = await fetchLatestInvoices();
+const invoices = rows.map((row) => ({ ...row, date: row.date.toLocaleDateString('es-AR') }));
+
+return <LatestInvoices invoices={invoices} />;
+```
+
+En la práctica del capítulo la hidratación pasa invisible, porque el dashboard todavía no tiene nada interactivo. Aparece cuando el curso llega a la búsqueda y a los formularios, y el error típico de un dashboard es justamente ése: fechas o montos formateados en el componente de cliente producen otro texto que el que quedó en el HTML del servidor.
+
 #### SQL con postgres.js: consultas con parámetros
 
 El dashboard del curso consulta una base Postgres con la biblioteca `postgres.js` y SQL escrito a mano. Los motivos son didácticos y también prácticos: SQL es el estándar de las bases relacionales (cualquier ORM termina generando SQL), permite pedir exactamente las columnas y filas que se necesitan, y `postgres.js` envía los valores como parámetros en lugar de concatenarlos en la cadena, que es la defensa real contra inyección SQL.
@@ -1641,6 +1777,22 @@ const {
 - Respuesta: porque un componente de servidor puede invocar `sql` en cualquier punto, y centralizarlo deja un solo lugar donde buscar y reutilizar.
 - Por qué: no es una restricción técnica de Next.js sino una decisión de organización del curso; la restricción real es que la consulta viva en el servidor.
 
+**7. ¿Qué diferencia hay entre un React Server Component y una página «renderizada en el servidor»?**
+- Respuesta: el RSC define dónde corre el código del componente y que ese código no viaja al navegador; «renderizado en el servidor» define cómo se produjo el HTML.
+- Por qué: un Client Component también se renderiza en el servidor para generar su HTML inicial, y después se ejecuta otra vez en el navegador. Contestar «corre en el servidor» mezcla las dos preguntas, que son independientes.
+
+**8. ¿Qué agrega exactamente `"use client"` a un archivo?**
+- Respuesta: corta el grafo de módulos; ese archivo, sus imports y los componentes que renderiza directamente pasan a compilarse para el navegador.
+- Por qué: la directiva no marca un componente aislado sino un subárbol, y no significa «sólo en el navegador»: el componente también se renderiza en el servidor. Ponerla en cada botón en vez de en la raíz de la parte interactiva agranda el bundle sin beneficio.
+
+**9. ¿Se puede pasar un manejador de eventos desde un componente de servidor a uno de cliente?**
+- Respuesta: no; las props cruzan serializadas y una función no lo es (sólo una Server Function con `'use server'`, que cruza como referencia).
+- Por qué: para lograr el mismo efecto se compone: el componente de servidor le pasa a uno de cliente otro componente de servidor como `children`, que viaja ya renderizado. Lo inverso —importar un componente de servidor dentro de un archivo `"use client"`— sí está prohibido, porque arrastra su código al bundle del cliente.
+
+**10. ¿Qué es un hydration mismatch y cuál es su arreglo de fondo?**
+- Respuesta: que el HTML del servidor y el primer render en el navegador no coinciden; el arreglo es que coincidan.
+- Por qué: React hidrata comparando, no parcheando atributos. Las causas típicas son HTML mal anidado, ramas con `typeof window`, API del navegador en el render y valores que dependen de la hora. Si el valor sólo puede existir en el navegador se lo difiere; si es calculable, se calcula en el servidor y se pasa como prop.
+
 ### 7.5 Así lo hace Vaqcrow
 
 Vaqcrow usa el App Router, pero **no** consulta la base desde componentes de servidor: elige el primer camino del capítulo, la capa de API. La aplicación web (`apps/web`) pide datos por HTTP a la API Fastify (`apps/api`), y toda la base vive del lado de la API.
@@ -1669,6 +1821,14 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
 
 La consecuencia honesta: Vaqcrow no ejercita la parte «componente de servidor que consulta la base», porque su separación de aplicaciones la excluye. Lo que sí toma del capítulo es la idea que sobrevive a cualquier arquitectura: no encadenar esperas que no dependen entre sí, y hacer el trabajo de filtrado del lado de quien tiene los datos.
 
+**RSC.** Las páginas de `apps/web/src/app/**` son componentes de servidor y se nota en lo poco que hacen: `apps/web/src/app/campaigns/[id]/page.tsx` y `apps/web/src/app/blog/[slug]/page.tsx` esperan `params` y delegan todo lo demás. El beneficio del capítulo —código que nunca viaja al navegador— lo explota poco, porque casi no tienen lógica; su aporte real es que el `async` de la página no arrastra nada interactivo.
+
+**Client Components.** `"use client"` aparece en 104 archivos de `apps/web/src`: los hooks de estado de servidor en `apps/web/src/state/` (por ejemplo `use-my-application.ts`, `use-notifications.ts`), el encabezado `presentation/components/app-header.tsx` y el contenedor de cada pantalla, como `presentation/components/campaign-detail/campaign-detail.tsx`. La frontera está puesta donde el capítulo la aconseja: en la raíz de la parte interactiva, no en cada botón.
+
+**La frontera y las props.** Lo que cruza es un identificador, nada más: `campaignId={id}`, `slug`. Vaqcrow no usa la composición con `children` que pasa un componente de servidor a uno de cliente: `presentation/components/app-shell.tsx` no lleva la directiva —es un componente de servidor que arma el marco y compone el `AppHeader` de cliente con el contenido—, y debajo de la página todo el subárbol es un contenedor de cliente. Es una decisión de arquitectura, no una limitación: el dato lo resuelve el hook, así que no hay nada del servidor que pasar.
+
+**Hydration.** El caso real está en `apps/web/src/app/layout.tsx`: el servidor renderiza el tema claro para que la página quede estática y un script en línea (`THEME_BOOTSTRAP`) corrige el tema desde `localStorage` antes del primer pintado; el `<html>` lleva `suppressHydrationWarning` para la diferencia que ese script introduce a propósito. Las otras defensas del capítulo también están: `theme-switcher.tsx` y `skeleton.tsx` preguntan `typeof window === "undefined"` antes de tocar `matchMedia`, y `explore-marketplace.tsx` fija la fecha con `useState(() => new Date())` para que no cambie entre renders. No hay ningún `dynamic(..., { ssr: false })` en el repo, y `apps/web/next.config.ts` está vacío: no hay atajos de configuración, todo se resuelve en el código.
+
 ## Capítulo 8 — Renderizado estático y dinámico
 
 > [!info] Fuente
@@ -1681,6 +1841,8 @@ La consecuencia honesta: Vaqcrow no ejercita la parte «componente de servidor q
 - Cuáles son las APIs de request que vuelven dinámica una ruta, aunque nadie lo declare a mano.
 - Cuál es el costo real del renderizado dinámico: la página entera queda atada a su consulta más lenta.
 - Cómo simular una consulta lenta en el dashboard del curso, medirla y entender qué cambia en Next 14 → 15 → 16.
+- Cómo se llaman estas estrategias fuera del curso: **SSR**, **SSG**, **ISR** y **CSR**, y qué dispara cada una.
+- Cuándo cada una conviene, qué se paga al elegirla y cómo cambiarla en una página del App Router.
 
 ### 8.2 Conceptos
 
@@ -1716,6 +1878,78 @@ latencia de sus consultas, y el HTML no existe para rastrear hasta que se produc
 > [!note] No es una elección de la ruta entera
 > Un mismo árbol mezcla partes estáticas y dinámicas; el capítulo 9 explota eso: el armazón se entrega
 > listo y lo que depende del request llega después.
+
+#### SSR: el nombre de siempre para el dinámico
+
+El renderizado dinámico de la sección anterior es lo que la industria llama **SSR** (*Server-Side
+Rendering*): el HTML se arma en el servidor, y se arma otra vez para cada request. En el App Router no
+hay una función que lo active —`getServerSideProps` era del Pages Router y no existe acá—: la ruta se
+vuelve SSR porque lee algo que sólo existe en el request, o porque lo pide explícitamente.
+
+```tsx
+// app/estado/page.tsx — SSR pedido a mano: no lee cookies ni cabeceras,
+// pero necesita un valor distinto en cada visita
+import { connection } from "next/server";
+
+async function getSorteo() {
+  await connection(); // a partir de acá, el trabajo ocurre en el request
+  return Math.random();
+}
+
+export default async function Page() {
+  const numero = await getSorteo();
+  return <p>Número de esta visita: {numero}</p>;
+}
+```
+
+`connection()` existe justo para ese caso: nada en el código delata la dependencia del request (no hay
+cookie, no hay `searchParams`), pero el resultado no puede congelarse en el build. La documentación lo
+presenta como la alternativa a `unstable_noStore`.
+
+**Cuándo conviene**: el HTML tiene que reflejar este instante o este visitante —un panel, un carrito, un
+listado que cambia cada minuto— y además querés que ese contenido sea indexable y visible sin
+JavaScript. **Qué se paga**: TTFB atado a la consulta más lenta, un servidor siempre encendido y ningún
+HTML que un CDN pueda servir sin consultar al origen. La contracara directa es CSR, más abajo.
+
+> [!note] En el App Router, el HTML estático también lo produce el servidor
+> «SSR» en sentido literal abarca las dos estrategias: React convierte componentes a HTML en el
+> servidor, en el build y en el request. Lo que distingue a una ruta es **cuándo** se produce el HTML,
+> no **dónde**. El capítulo 7 explica qué partes corren en el servidor y cuáles en el navegador.
+
+#### SSG: la generación estática y `generateStaticParams`
+
+**SSG** (*Static Site Generation*) es el nombre de manual de lo que este capítulo llama estático: el
+HTML se produce una vez, en el build, y se sirve igual a todo el mundo. Lo que el curso no cuenta es qué
+pasa con una ruta con parámetro, como `blog/[slug]`: el build no puede adivinar qué slugs existen, así
+que se los enumerás con `generateStaticParams`, que devuelve la lista de `params` a pregenerar.
+
+```tsx
+// app/blog/[slug]/page.tsx — una página estática por cada post que exista al construir
+import { listarPosts } from "@/lib/posts";
+
+export async function generateStaticParams() {
+  const posts = await listarPosts();
+  return posts.map((post) => ({ slug: post.slug }));
+}
+
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  return <article>{await cargarPost(slug)}</article>;
+}
+```
+
+`getStaticProps` y `getStaticPaths` también son del Pages Router. En el App Router la lista de rutas va
+en `generateStaticParams` y los metadatos en `generateMetadata`; el resto es una página normal.
+
+**Cuándo conviene**: contenido compartido y estable —un blog, una landing, un catálogo chico—, donde
+cada URL se guarda en el CDN y el origen casi no recibe trabajo. **Qué se paga**: el build crece con la
+cantidad de páginas y lo publicado queda congelado hasta el próximo despliegue; exactamente el problema
+que resuelve ISR.
+
+> [!note] `generateStaticParams` decide *qué* se pregenera, no *cómo*
+> Las URL que no están en la lista se generan en el request (o son 404 si desactivás ese camino con
+> `dynamicParams = false`, una opción del modelo de caché anterior). Y si la página lee `cookies()`, es
+> dinámica igual: la lista de parámetros no la vuelve estática.
 
 #### Qué vuelve dinámica a una ruta sin declararlo
 
@@ -1762,6 +1996,114 @@ peor caso real:   una de las tres tarda 3 s                             ≈ 3 s
 
 Hay dos salidas y conviene tenerlas separadas: atacar el waterfall (paralelizar y cachear lo que no
 cambia) y dejar de bloquear el HTML entero por una parte lenta (streaming con `<Suspense>`, capítulo 9).
+
+#### ISR: el estático que se regenera
+
+**ISR** (*Incremental Static Regeneration*) es estático con vencimiento: la página se produjo en el
+build, pero pasada una ventana el servidor la vuelve a generar en segundo plano y, mientras eso ocurre,
+sigue entregando la versión anterior. Ese «sigue entregando la anterior» es la mitad de la idea: nadie
+espera la regeneración.
+
+Hay dos disparadores. El primero es el tiempo:
+
+```tsx
+// modelo anterior: una página estática que se regenera como mucho cada 60 s
+export const revalidate = 60;
+
+// o por lectura, en el mismo modelo
+const res = await fetch("https://api.ejemplo/precios", { next: { revalidate: 3600 } });
+```
+
+El segundo es un evento: sabés que algo cambió porque lo acabás de escribir, así que invalidás en ese
+momento y no esperás el reloj.
+
+```ts
+"use server";
+import { revalidatePath, revalidateTag } from "next/cache";
+
+export async function publicarPost(formData: FormData) {
+  await guardarPost(formData);
+  revalidatePath("/blog/guia-nextjs-app-router"); // por ruta
+  revalidateTag("blog-posts", "max"); // o por etiqueta
+}
+```
+
+`revalidatePath` y `revalidateTag` sólo funcionan en el servidor (Server Actions y Route Handlers):
+no se pueden llamar desde un Client Component, porque la caché que invalidan no vive ahí.
+
+**Cuándo conviene**: contenido compartido que cambia sin necesidad de un despliegue —el blog, un
+catálogo, una landing— y donde una ventana de desactualización acotada no molesta. **Qué se paga**: esa
+ventana existe (hay que elegirla), y la caché se vuelve algo que alguien tiene que invalidar con
+disciplina; si el evento no invalida, el usuario ve datos viejos.
+
+> [!warning] En Next 16, Cache Components redefine ISR
+> Con `cacheComponents: true` desaparecen `dynamic`, `dynamicParams`, `revalidate` y `fetchCache` como
+> configuración de segmento. La caché se declara por función o componente con `"use cache"` más
+> `cacheLife(...)`, que fija tres plazos: `stale` (cuánto puede usar el cliente lo cacheado),
+> `revalidate` (cuándo el servidor refresca en segundo plano) y `expire` (cuándo la próxima visita
+> espera contenido nuevo). La invalidación a pedido sigue siendo `revalidatePath` / `revalidateTag`, y
+> `revalidateTag` acepta un perfil como segundo argumento. En el modelo nuevo el Partial Prerendering es
+> el comportamiento por defecto: el armazón estático se sirve del CDN y lo dinámico se completa en el
+> request.
+
+```tsx
+// con Cache Components: la vida útil se declara dentro de la función
+import { cacheLife } from "next/cache";
+
+export default async function BlogPage() {
+  "use cache";
+  cacheLife("hours"); // perfiles: seconds, minutes, hours, days, weeks, max
+  const posts = await listarPosts();
+  return <ul>{posts.map((post) => <li key={post.slug}>{post.title}</li>)}</ul>
+}
+```
+
+> [!note] El curso no menciona ISR
+> El capítulo enseña el eje estático/dinámico y deja afuera la tercera opción. En la práctica, el gráfico
+> de ingresos es un candidato claro: es igual para todos y cambia lento, así que regenerarlo cada 60 s
+> pagaría los tres segundos una vez por minuto en lugar de una vez por visita. La serie de tiempo se
+> seguiría viendo levemente vieja, que es el precio que el curso no discute.
+
+#### CSR: el HTML se arma en el navegador
+
+**CSR** (*Client-Side Rendering*): el servidor entrega un armazón mínimo y el contenido lo produce el
+navegador. En el App Router se escribe con un Client Component que busca sus datos después de montarse:
+un `useEffect` a mano o, mejor, una librería como SWR o TanStack Query, que agrega caché, revalidación y
+deduplicación de pedidos.
+
+```tsx
+// app/blog/blog-list.tsx — los datos llegan del navegador, después del montaje
+"use client";
+import useSWR from "swr";
+
+type Post = { slug: string; title: string };
+
+export function ListaDePosts() {
+  const { data, error, isLoading } = useSWR<Post[]>("blog-posts", () =>
+    fetch("/blog").then((res) => res.json())
+  );
+  if (isLoading) return <p>Cargando…</p>;
+  if (error) return <p>No pudimos cargar la lista.</p>;
+  return <ul>{data?.map((post) => <li key={post.slug}>{post.title}</li>)}</ul>
+}
+```
+
+**Cuándo conviene**: datos privados por usuario que no hace falta indexar, pantallas detrás de una
+sesión, interfaces muy interactivas donde el estado vive en el cliente, o un backend que ya expone JSON y
+no querés repetir la consulta en el servidor. **Qué se paga**: el primer pintado muestra un esqueleto, el
+contenido depende de JavaScript, y aparece un waterfall propio del cliente (descargar el JS, montar,
+recién ahí pedir los datos) que el servidor ya no puede eliminar.
+
+> [!note] CSR acá significa «los datos», no «el marcado»
+> Un Client Component también se convierte a HTML en el servidor para el primer pintado, y React lo
+> hidrata después (capítulo 7). Lo que llega del navegador es el **dato**, después del montaje. En una
+> navegación posterior, en cambio, el componente se renderiza entero en el cliente, sin HTML del
+> servidor.
+
+**Cómo se relaciona con la práctica**: el dashboard del curso hace SSR, porque consulta en el servidor
+antes de responder. Pasar el gráfico de ingresos a CSR sería mover `fetchRevenue()` a un `useEffect` o a
+un hook: desaparecería la pantalla en blanco de tres segundos y en su lugar habría un esqueleto que se
+rellena —el mismo esqueleto que introduce el capítulo 9, con otra causa.
 
 #### Qué cambió entre Next 14, 15 y 16
 
@@ -1857,6 +2199,32 @@ segundos?**
 - Por qué: separar «terminar el HTML» de «tener todos los datos» es justamente lo que el capítulo 9
   agrega al modelo; el retraso existe igual, pero deja de ser una pantalla en blanco.
 
+**6. ¿Qué diferencia hay entre decir «renderizado dinámico» y decir «SSR»?**
+- Respuesta: ninguna en la práctica: son dos nombres para lo mismo, el HTML se arma en el servidor en
+  cada request.
+- Por qué: «SSR» describe el lugar y el momento; el capítulo describe el comportamiento. En el App Router
+  no se activa con una función —`getServerSideProps` no existe—: se deduce de lo que la ruta lee, y
+  `connection()` es la forma explícita cuando nada en el código delata la dependencia del request.
+
+**7. ¿Qué aporta `generateStaticParams` que el build no puede adivinar solo?**
+- Respuesta: la lista de valores del segmento dinámico (`[slug]`) que hay que generar en el build.
+- Por qué: el build no sabe qué URLs existen si no se las enumerás. Con la lista hay una página estática
+  por valor; una URL que no está en la lista se genera en el request. Es el reemplazo de `getStaticPaths`
+  del Pages Router.
+
+**8. ¿Qué gana y qué pierde una página que pasa de SSG a ISR?**
+- Respuesta: gana actualización sin desplegar y conserva la velocidad del estático; pierde exactitud,
+  porque durante la ventana de revalidación se sigue sirviendo la versión anterior.
+- Por qué: ISR regenera en segundo plano justamente para no hacer esperar a nadie. Elegir ISR es elegir
+  cuánta desactualización tolera ese contenido, y quién lo invalida cuando el evento ocurre antes.
+
+**9. ¿Cómo se nota en el navegador que una pantalla es CSR y no SSR?**
+- Respuesta: el HTML inicial llega sin el contenido —un esqueleto—, el cliente pide los datos después de
+  montar y recién entonces aparece la información.
+- Por qué: en CSR el dato es del cliente y no existe cuando se produce el HTML, así que no hay contenido
+  indexable ni pintado antes de que corra el JavaScript. Es la contrapartida de que la ruta no dependa del
+  servidor.
+
 ### 8.5 Así lo hace Vaqcrow
 
 Vaqcrow resuelve este capítulo al revés que el curso, y conviene decirlo con las rutas a la vista:
@@ -1881,6 +2249,23 @@ Vaqcrow resuelve este capítulo al revés que el curso, y conviene decirlo con l
   es un componente de servidor que hace `await params` (la firma asíncrona de Next 15+) y delega el
   cuerpo del artículo a un contenedor de cliente. La URL se resuelve en el servidor; el contenido llega
   después, por la API.
+
+- **CSR es la estrategia de datos de toda la web.** Ninguna página consulta datos en el servidor: los
+  hooks de `apps/web/src/state/` usan SWR —`use-blog.ts` con las claves `["blog-posts"]` y
+  `["blog-post", slug]`, `revalidateOnFocus: false` y `shouldRetryOnError: false`—, y `/blog` y
+  `/blog/[slug]` montan contenedores de cliente (`blog-list.tsx` y `blog-article.tsx`, ambos con
+  `"use client"`). Es CSR en el sentido de este capítulo: el marcado se sirve, el dato llega después.
+- **SSR no aparece, ni siquiera sin declararlo.** En `apps/web/src` no hay `next/headers`, ni `cookies()`,
+  ni `headers()` de servidor, ni `connection()`: ningún componente de servidor depende del request. La web
+  no paga el costo de este capítulo, y a cambio no puede entregar HTML personalizado para un visitante
+  con sesión.
+- **SSG con `generateStaticParams` tampoco se usa.** `apps/web/src/app/blog/[slug]/page.tsx` hace
+  `await params` y delega en el contenedor: no enumera slugs en el build porque en el build esa lista no
+  existe —los artículos viven en la API—. El `slug` es un parámetro que se pasa al cliente, no una página
+  pregenerada por artículo.
+- **ISR no tiene qué invalidar.** No hay `export const revalidate`, ni `revalidatePath`, ni
+  `revalidateTag`; la frescura la resuelve SWR revalidando contra la API, y cuando una mutación cambia
+  algo el hook llama a `mutate()` en lugar de invalidar una etiqueta del servidor.
 
 El intercambio es explícito: Vaqcrow evita el problema del capítulo (la pantalla bloqueada por la
 consulta más lenta) porque el HTML no espera datos, y paga el precio opuesto: el primer pintado de un
@@ -1914,6 +2299,21 @@ Next.js ofrece dos puntos de entrada:
 | --- | --- | --- |
 | Página | `loading.tsx` | Poner un respaldo mientras se resuelve toda la ruta; Next.js crea el `<Suspense>` por vos |
 | Componente | `<Suspense fallback={...}>` | Control fino: un respaldo distinto para una parte concreta |
+
+#### Dos flujos en la primera carga: el HTML y el payload RSC
+
+Un pedido de página en el App Router no devuelve un HTML y después, aparte, un JSON: devuelve **dos flujos que viajan juntos** y que se completan en el mismo orden en que el servidor puede resolver cada parte.
+
+- **El flujo de HTML.** El renderizador de servidor de React produce HTML en trozos alineados con los límites de `<Suspense>`. Primero sale lo estático —layouts, navegación y los `fallback` de cada límite—; cuando el contenido de un límite está listo, sale su HTML terminado acompañado de dos etiquetas `<script>` en línea: una reemplaza el nodo del respaldo por el contenido nuevo, la otra transporta el *payload* del componente.
+- **El payload RSC.** Es la representación serializada del árbol de componentes de servidor —qué componente es, qué props recibe, qué datos ya resolvió— y es lo que React usa para hidratar y para actualizar la pantalla sin volver a pedir HTML. En la primera carga viaja embebido en ese mismo HTML; en una navegación de cliente se pide solo él, con el encabezado `rsc: 1`, y no se transfiere HTML.
+
+Esa mecánica explica la sensación que el capítulo persigue: el reemplazo del respaldo lo ejecuta el navegador apenas llega el trozo, sin esperar a que baje el bundle de JavaScript ni a que termine la hidratación. Por eso un bloque puede verse completo mientras la página todavía no es del todo interactiva.
+
+> [!note] Qué viaja en cada flujo
+> El payload no es "los datos de la página": es la descripción del árbol con los datos que el servidor ya resolvió. El código de un Client Component no viaja ahí, viaja en el bundle; y un dato que solo se pide en el cliente —los que en Vaqcrow resuelve SWR— no aparece en ninguno de los dos.
+
+> [!warning] Los dos flujos se guardan juntos
+> Una revalidación regenera el HTML y el payload RSC a la vez; si se desincronizan, una navegación de cliente puede mostrar datos distintos de los del primer HTML. La [guía de streaming](https://nextjs.org/docs/app/guides/streaming) describe los dos flujos, y el [glosario de Next.js](https://nextjs.org/docs/app/glossary) define *static shell* y *Suspense boundary* con las mismas palabras.
 
 #### Stream de página completa con el archivo loading.tsx
 
@@ -1968,6 +2368,113 @@ La decisión depende de tres preguntas: qué experiencia se busca (¿se tolera e
 
 > [!warning] El curso y Next 16
 > Con Next ^16 y React ^19 el mecanismo sigue siendo el mismo —`loading.tsx` y `<Suspense>` son API vigente en la [documentación actual](https://nextjs.org/docs/app/guides/streaming)—, pero hay dos agregados que el curso no menciona. Primero, el **prerenderizado parcial** se habilita con `cacheComponents: true` en `next.config.ts`: el armazón estático se sirve al instante y cada hueco dinámico necesita su límite de `Suspense` para no forzar el render completo de la ruta. Segundo, en un componente de cliente se puede leer un promise con `use()` de React 19 dentro de un `<Suspense>`; en un componente de servidor el `await` sigue siendo lo idiomático.
+
+#### El armazón estático y sus huecos: dónde corta el límite
+
+Todo lo que se puede renderizar antes de que se resuelva cualquier trabajo asíncrono forma el **armazón estático** (*static shell*): los layouts, la navegación y el `fallback` de cada límite de `<Suspense>`. Ese armazón es lo que sale primero, y cada límite es un **punto de transmisión independiente**: dos límites hermanos resuelven por separado y ninguno bloquea al otro.
+
+De ahí sale un criterio para ubicar el límite que completa el "bajá la consulta al componente" del apartado anterior:
+
+1. **El armazón tiene que ser útil sin datos.** Si lo primero que llega es una página en blanco con un spinner, no hay streaming: hay un loading. Título, encabezado, navegación y la forma del bloque tienen que estar.
+2. **El límite va debajo del dueño del dato lento, no arriba de la página.** Envolver la página entera equivale a un `loading.tsx` sin la convención del archivo; el límite se gana su lugar cuando deja afuera algo que ya se podía pintar.
+3. **El respaldo ocupa el lugar del contenido.** Si el `fallback` mide 40 px y el contenido 320, la página salta justo cuando el usuario empezó a leer. La forma y la altura del esqueleto son parte del límite, no decoración.
+4. **Un límite por bloque coherente, no por componente suelto.** Es la misma regla de las cuatro tarjetas: se agrupa lo que tiene que entrar junto y se le da un solo respaldo del tamaño del grupo.
+5. **Sin trabajo asíncrono no hay límite.** `<Suspense>` no vuelve dinámico a un componente: si adentro todo es sincrónico, se resuelve durante el prerenderizado y el límite no hace nada.
+
+> [!tip] Cómo verlo sin adivinar
+> Pedí la página con `curl -sN <url>` y mirá cómo llegan los bytes: si el armazón y los respaldos aparecen antes que el contenido, el límite está donde querés. En el navegador, la pestaña de red muestra el mismo documento llegando en varios momentos.
+
+> [!warning] Con Cache Components el hueco deja de ser opcional
+> Cuando `cacheComponents` está activo, leer un dato del request —`cookies()`, `headers()`, `searchParams`— fuera de un límite bloquea el prerenderizado del armazón, y el overlay de desarrollo lo marca como *blocking-route* con la corrección al lado: envolver ese componente en `<Suspense>` o mudar la lectura adentro de uno que ya lo esté. Sin el flag el síntoma es distinto y también silencioso: la ruta entera se vuelve dinámica y el armazón deja de ser estático.
+
+En la práctica de este capítulo el reparto se ve en una sola maniobra: el armazón del dashboard —barra lateral incluida— viaja con el primer HTML, y el gráfico, las tarjetas y las facturas llegan como tres huecos, cada uno con su propio esqueleto.
+
+#### Hybrid Rendering: una estrategia por ruta y por componente
+
+**Hybrid Rendering** es la combinación de distintas estrategias de renderizado en la misma aplicación. En el App Router ocurre en dos escalas, y conviene separarlas porque se gobiernan con herramientas distintas:
+
+- **Por ruta.** Una landing prerenderizada en el build, un listado que se regenera cada tanto y un panel que se arma en cada request conviven en el mismo proyecto sin conflicto. Cada `page.tsx` decide lo suyo con las APIs del capítulo 8: `generateStaticParams`, `revalidate`, o datos del request que la vuelven dinámica.
+- **Por componente, dentro de una misma respuesta.** Es lo que agrega el App Router: el armazón estático más los huecos que se transmiten. Un `layout.tsx` prerenderizado, un bloque con datos del request dentro de un `<Suspense>` y una función cacheada con `'use cache'` pueden convivir en la misma página, y el usuario recibe todo en una sola respuesta.
+
+La documentación de Next lo plantea como [un espectro](https://nextjs.org/docs/app/guides/rendering-philosophy): el límite entre estático y dinámico está en el componente y no en la ruta, y eso es lo que habilitan el prerenderizado parcial, Cache Components y la revalidación por etiqueta. El precio también está escrito ahí, y es honesto: la complejidad se muda del código a la plataforma que aloja la app —soporte de streaming, coordinación de caché entre instancias y, si se quiere el armazón servido desde el CDN, integración con el edge—.
+
+```tsx
+// app/reports/page.tsx — armazón estático con dos huecos distintos
+import { Suspense } from 'react';
+import { cookies } from 'next/headers';
+
+async function SalesSummary() {
+  'use cache';
+  const sales = await listSales(); // prerenderizada y reutilizada hasta invalidarla
+  return <ul>{sales.map((sale) => <li key={sale.month}>{sale.total}</li>)}</ul>;
+}
+
+async function UserGreeting() {
+  const store = await cookies(); // dato del request: tiene que ser un hueco
+  return <p>Hola, {store.get('name')?.value ?? 'de nuevo'}</p>;
+}
+
+export default function ReportsPage() {
+  return (
+    <>
+      <h1>Informes</h1>
+      <Suspense fallback={<SummarySkeleton />}>
+        <SalesSummary />
+      </Suspense>
+      <Suspense fallback={<GreetingSkeleton />}>
+        <UserGreeting />
+      </Suspense>
+    </>
+  );
+}
+```
+
+> [!warning] La mezcla tiene costo de lectura
+> Dos rutas del mismo proyecto pueden comportarse de maneras opuestas: una sale del CDN en milisegundos y la otra espera al request. Eso obliga a que el equipo sepa cuál es cuál antes de tocar una consulta, y a probar cada ruta en su modo. La regla que evita sorpresas es declarar la intención —qué se cachea, qué es del request— con las APIs del modelo elegido, no con lo que ocurre por omisión.
+
+En la práctica del curso la mezcla ya está terminando el capítulo 9: el armazón del dashboard con su barra lateral sale con el primer HTML y el gráfico, las tarjetas y las facturas llegan como huecos. El capítulo 10 agrega el paso siguiente: `searchParams` vuelve el listado un hueco por request dentro del mismo armazón, y ahí las dos escalas de la mezcla conviven en una sola página.
+
+#### Prerenderizado parcial: Cache Components en Next 16
+
+La forma más acabada de la mezcla dentro de una ruta se llama **prerenderizado parcial** (*Partial Prerendering*, PPR): el armazón se genera en el build y se sirve al instante desde el CDN, mientras cada hueco se resuelve y se transmite durante el request. Lo que cambió en Next 16 es cómo se habilita.
+
+Hasta Next 15 era un flag experimental —`experimental.ppr`, más una directiva por segmento—. En Next 16 ambos desaparecieron: PPR **es el comportamiento del App Router cuando se habilita Cache Components**, y eso se hace con dos opciones de `next.config.ts`:
+
+```ts
+import type { NextConfig } from 'next';
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
+};
+
+export default nextConfig;
+```
+
+Con eso, el modelo se invierte respecto de los valores por defecto: los datos son dinámicos y lo que se guarda se marca explícitamente. Las piezas nuevas son la directiva `'use cache'` para cachear una página, un componente o una función; `cacheLife` para declarar la vida útil de esa entrada; y `cacheTag` para después invalidarla por etiqueta. Cada hueco dinámico necesita su límite de `<Suspense>`, y las configuraciones de segmento con las que se gobernaba la caché anterior —`dynamic`, `revalidate`, `fetchCache`, `dynamicParams`— dejan de tener sentido, como ya contó el capítulo 8. La [guía de ISR con Cache Components](https://nextjs.org/docs/app/guides/incremental-static-regeneration-cache-components) cubre la otra mitad del modelo.
+
+> [!note] Lo que llega junto con el flag
+> `cacheComponents` exige el runtime de Node.js —no admite `runtime = 'edge'`— y cambia también la navegación: Next usa el componente `Activity` de React para conservar el estado de la ruta anterior en lugar de desmontarla, con lo que un formulario a medio llenar sigue ahí al volver. Referencia: [`cacheComponents`](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents).
+
+> [!warning] El curso corre sin el flag
+> Las páginas del dashboard se vuelven dinámicas por sus propias consultas, así que el ejercicio no necesita nada de esto y no vas a ver la configuración en el código del curso. Sirve para saber qué vocabulario buscar cuando el armazón tenga que salir del CDN sin renunciar a los huecos: ahí `'use cache'` y el límite de `Suspense` son las dos herramientas que se usan.
+
+#### Tabla comparativa: las ocho estrategias en una vista
+
+Las columnas responden las preguntas que separan a las estrategias —dónde corre el trabajo, en qué momento se produce el HTML y para qué se usa—, más la API con la que se gobierna cada una en Next 16 y el apartado del artículo donde se explicó.
+
+| Estrategia | Dónde corre | Cuándo se produce el HTML | Uso típico | API en Next 16 | Dónde se explica |
+| --- | --- | --- | --- | --- | --- |
+| SSR | Servidor | En cada request, antes de empezar a responder | Contenido que depende del visitante: sesión, cookie, `searchParams` | Datos del request en un componente de servidor, `cookies()`, `headers()`, `connection()` | [8.2](#82-conceptos) |
+| CSR | Navegador | Después del primer HTML: el dato se pinta cuando llega el JS | Islas con datos por usuario, filtros, listados que se refrescan | `"use client"` más un cliente de datos como SWR | [8.2](#82-conceptos) |
+| RSC | Servidor y build | En cada respuesta, como parte del HTML y del payload RSC | Acceso a datos y secretos, renderizado que no debe bajar al cliente | Componente `async` de servidor, sin directiva | [7.2](#72-conceptos) |
+| Client Components | Navegador, con un pre-render de servidor para el primer HTML | El marcado inicial sí; la interactividad, al hidratar | Estado, eventos, hooks, APIs del navegador | Directiva `"use client"` | [7.2](#72-conceptos) |
+| Hydration | Navegador | Al bajar el bundle: React engancha el árbol al HTML ya visible | Toda página con Client Components; es lo que da interactividad | Lo hace Next por debajo de `hydrateRoot` | [7.2](#72-conceptos) |
+| Streaming | Servidor hacia la red, en trozos | Progresivamente, alineado con cada límite de `Suspense` | Pantallas con consultas lentas: armazón primero, bloques después | `loading.tsx`, `<Suspense>` | [9.2](#92-conceptos) |
+| SSG e ISR | Build y CDN; ISR además regenera en el servidor | En el build; ISR lo regenera después, por tiempo o a pedido | Contenido compartido y estable: landings, guías, catálogos | `generateStaticParams`, `revalidate`, `'use cache'` con `cacheLife`, `revalidateTag` | [8.2](#82-conceptos) |
+| Hybrid Rendering | Build y request, en una sola respuesta | El armazón ya está; los huecos llegan cuando resuelven | Mezclar rutas y componentes estáticos con partes por usuario | `cacheComponents` con `partialPrefetching` (PPR) y `'use cache'` | [9.2](#92-conceptos) |
+
+Hay dos lecturas que conviene retener. La primera: las estrategias no compiten entre sí. Una página del App Router es a la vez RSC y Hydration, es Streaming si tiene límites, y es SSG o SSR según de dónde salgan sus datos; la tabla desagrega lo que en la práctica ocurre junto. La segunda: *híbrido* no es una novena estrategia sino el nombre de esa convivencia, y por eso en la práctica del curso el dashboard termina el capítulo como un caso de Hybrid Rendering sin haber escrito una sola opción de configuración.
 
 ### 9.3 Práctica: el dashboard
 
@@ -2044,6 +2551,26 @@ export default async function RevenueChart() {
 - Respuesta: para que aparezcan juntas y no de a una.
 - Por qué: un límite por tarjeta produce cuatro entradas escalonadas y un layout que se reacomoda varias veces. Un envoltorio con un único `Suspense` y un respaldo del tamaño del grupo da una entrada sola. Es una decisión de experiencia, no de rendimiento: la suma de esperas no cambia.
 
+**6. ¿Qué dos flujos viajan en la primera carga de una página del App Router y qué lleva cada uno?**
+- Respuesta: el HTML, que se pinta por trozos alineados con los límites de `Suspense`, y el payload RSC, que es la descripción serializada del árbol de componentes de servidor.
+- Por qué: el trozo de HTML reemplaza el respaldo apenas llega, sin esperar la hidratación, y el payload va embebido en el mismo documento para que React pueda hidratar después. En una navegación de cliente solo viaja el payload, con el encabezado `rsc: 1`.
+
+**7. ¿Qué es el armazón estático y qué delimita un límite de `<Suspense>`?**
+- Respuesta: es todo lo que se puede renderizar antes de que se resuelva cualquier trabajo asíncrono —layouts, navegación y respaldos—, y cada límite marca dónde termina ese armazón y empieza un hueco que se transmite aparte.
+- Por qué: los límites hermanos resuelven de forma independiente y ninguno bloquea al otro, así que ubicarlos define la experiencia: si el armazón no se sostiene solo o el respaldo no tiene la forma del contenido, el streaming se nota como salto y no como velocidad.
+
+**8. ¿Qué significa Hybrid Rendering en el App Router?**
+- Respuesta: convivir con varias estrategias a la vez, tanto por ruta —una prerenderizada, otra regenerada, otra armada por request— como por componente dentro de una misma respuesta.
+- Por qué: el límite entre estático y dinámico está en el componente, no en la ruta, así que un armazón prerenderizado puede envolver un bloque con datos del request. El costo no desaparece: se muda a la plataforma, que tiene que sostener streaming y coordinación de caché.
+
+**9. ¿Con qué se habilita el prerenderizado parcial en Next 16 y qué reemplaza?**
+- Respuesta: con `cacheComponents: true` y `partialPrefetching: true` en `next.config.ts`, que reemplazan a `experimental.ppr` y a la directiva por segmento.
+- Por qué: en Next 16 PPR dejó de ser un flag propio y pasó a ser el comportamiento del App Router cuando Cache Components está activo. Con el modelo invertido, los datos son dinámicos y lo que se guarda se marca con `'use cache'`, `cacheLife` y `cacheTag`.
+
+**10. SSR y Streaming producen HTML en el servidor. ¿Qué los distingue?**
+- Respuesta: el momento de la entrega. SSR arma la respuesta completa antes de mandar el primer byte; Streaming manda el armazón primero y cada hueco cuando está listo.
+- Por qué: las dos estrategias pueden coexistir en la misma página —un hueco puede estar resolviendo un dato del request en el servidor— y por eso figuran por separado en la tabla: una habla de dónde se renderiza y la otra, de cuándo se entrega lo ya renderizado.
+
 ### 9.5 Así lo hace Vaqcrow
 
 Vaqcrow usa **una de las dos mitades** del capítulo y no la otra, y conviene decirlo con precisión.
@@ -2061,6 +2588,28 @@ Vaqcrow usa **una de las dos mitades** del capítulo y no la otra, y conviene de
 ```
 
 Es la misma idea de "esqueleto con la forma de lo que viene", con una diferencia de momento: ese respaldo no viaja en el primer HTML, aparece recién cuando la isla de cliente monta. Si una página de servidor pasara a esperar datos propios, el paso natural sería un `loading.tsx` en su segmento —y, si el esqueleto no debe cubrir a los hijos, un route group como el `(overview)` del curso.
+
+Cuatro precisiones más, con archivo y número, para cerrar el capítulo:
+
+- **El payload RSC de Vaqcrow lleva estructura, no datos.** Ninguna página de `apps/web/src/app`
+  consulta datos: `campaigns/[id]/page.tsx` resuelve `await params` y compone contenedores de cliente, y
+  el resto hace lo mismo con su propia isla. El payload del primer documento describe el armazón; el
+  dato del campaign llega después a través de SWR. La consecuencia es que no hay nada que transmitir en
+  trozos: el HTML es pequeño y la espera ocurre en el cliente.
+- **El hueco existe, pero lo llena el cliente.** El respaldo de un `<Suspense>` tiene un primo en
+  `apps/web/src/presentation/components/skeleton.tsx`, que se pinta mientras el hook de SWR está en
+  `isLoading`. La diferencia de momento es la del apartado de los dos flujos: ese esqueleto no viaja en
+  el primer HTML ni lo reemplaza un `<script>` del stream, aparece cuando la isla monta.
+- **Hybrid Rendering, pero de otra clase.** `apps/web/src/app` no tiene ningún archivo con
+  `"use client"`: todas las rutas son componentes de servidor y la interactividad entra desde
+  `apps/web/src/presentation/`, donde 78 archivos declaran la directiva. Eso es una mezcla por ruta
+  —armazón de servidor más islas de cliente— y no la mezcla por componente que describe este capítulo,
+  donde un mismo documento trae armazón prerenderizado y huecos del servidor.
+- **PPR y Cache Components no están activados, y el motivo es coherente.** `apps/web/next.config.ts` es
+  un objeto vacío, sin `cacheComponents` ni `partialPrefetching`, y en `apps/web/src` no hay una sola
+  referencia a `'use cache'`, `cacheLife`, `cacheTag`, `revalidateTag` ni `revalidatePath`. Sin caché de
+  servidor no hay nada que mezclar a nivel de función: la frescura la resuelve SWR contra la API. El
+  costo es el que anuncia el capítulo: ninguna área de datos puede servirse desde el CDN.
 
 ## Capítulo 10 — Búsqueda y paginación
 

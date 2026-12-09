@@ -15,6 +15,7 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 - **S8 — «Así lo hace Vaqcrow».** Decisión del owner: por capítulo, cómo `apps/web` (Next `^16.3.5`, React `^19.3.0`) aplica el concepto, con rutas reales del repo; si Vaqcrow no lo aplica, se dice.
 - **S9 — Atribución.** Decisión del owner: sección final `## Autoría` con «Pensado por Ariel Duarte. Redactado y mejorado con AI.» y crédito a Next.js Learn como fuente.
 - **S10 — Veracidad.** Cada API y afirmación técnica se verifica contra la documentación oficial vigente de Next.js; si el curso quedó atrás respecto de Next 16, se advierte con un callout.
+- **S11 — Estrategias de renderizado (ampliación del owner).** Cubrir explícitamente, en español y verificado contra la documentación de Next 16, cada uno de estos puntos con la definición textual del owner: «SSR (Server-Side Rendering): renderizado HTML en el servidor.» · «CSR (Client-Side Rendering): renderizado en el navegador.» · «React Server Components (RSC): componentes que se ejecutan en el servidor.» · «Client Components: componentes que utilizan "use client".» · «Hydration: cómo React incorpora interactividad al HTML.» · «Streaming: entrega progresiva de contenido.» · «SSG e ISR: generación estática y regeneración incremental.» · «Hybrid Rendering: combinación de diferentes estrategias de renderizado.» Decisión del owner: **repartido en los capítulos** (7: RSC, Client Components, Hydration · 8: SSR, CSR, SSG, ISR · 9: Streaming ampliado, Hybrid Rendering y tabla comparativa de las ocho estrategias), **solo App Router** (sin comparación con el Pages Router). Cada concepto: qué es, cuándo conviene, ejemplo Next 16, pregunta de repaso y nota en «Así lo hace Vaqcrow».
 
 ## Tasks
 
@@ -22,6 +23,9 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 - [x] T1 — Un capítulo por writer: `odd/tasks/nextjs-app-router-learn-guide-parts/chNN.md` para N = 00…16, escrito en tramos cortos. `S1-S5,S8,S10` · delegated · —
 - [x] T6 — Ensamblado: artículo final con frontmatter, introducción, índice, cierre y autoría. `S1,S2,S9` · delegated · —
 - [x] T7 — Publicación: seed, pgTAP, gates de copy e índice, README, wiki. `S6,S7` · delegated · —
+- [x] T9 — Ampliar capítulo 7: RSC, Client Components, Hydration. `S11,S10,S1,S5` · delegated · —
+- [x] T10 — Ampliar capítulo 8: SSR, CSR, SSG, ISR. `S11,S10,S1,S5` · delegated · —
+- [x] T11 — Ampliar capítulo 9: Streaming, Hybrid Rendering, tabla comparativa. `S11,S10,S1,S5` · delegated · —
 - [x] T8 — Verificación final (verify OK; pgTAP de la seed PASS en local; remoto pendiente del despliegue) (`pnpm run verify`, `pnpm run test:db` si Docker corre). `S1-S10` · parent · —
 
 ## Log
@@ -113,3 +117,27 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 - `npx supabase test db --local supabase/tests/blog_post_nextjs_guide_seed.sql` → **PASS, 6/6**. (Solo el test de esta unidad; la suite completa tiene fallas previas por datos acumulados, ver React Essentials L12.)
 - API local: `GET /blog` → 9 posts, `guia-nextjs-app-router` primero; `GET /blog/guia-nextjs-app-router` → **200**, 262.623 B, título desde la fila, `tags` desde el archivo, `## Índice` y `## Autoría` presentes.
 - Pendiente: push/PR y merge (owner), despliegue de la API, seed al remoto después del despliegue y verificación de `GET /blog/guia-nextjs-app-router` en el entorno desplegado.
+
+### L10 — Ampliación pedida por el owner (verbatim, 2026-11-27)
+
+> no te parece que le esta faltando contenido extra al material sobre algunos puntos importantes de Next como:
+> SSR (Server-Side Rendering): renderizado HTML en el servidor.
+> CSR (Client-Side Rendering): renderizado en el navegador.
+> React Server Components (RSC): componentes que se ejecutan en el servidor.
+> Client Components: componentes que utilizan "use client".
+> Hydration: cómo React incorpora interactividad al HTML.
+> Streaming: entrega progresiva de contenido.
+> SSG e ISR: generación estática y regeneración incremental.
+> Hybrid Rendering: combinación de diferentes estrategias de renderizado.
+
+Medición previa en el artículo (grep, case-insensitive): CSR 0 menciones, hidratación 2, SSG/`generateStaticParams` 2, `revalidate` 18 sin explicar ISR como estrategia, `"use client"` 13 repartidas, streaming/Suspense 58 (capítulo 9). Decisiones: **repartido en los capítulos**, **solo App Router**. Se agrega S11 y T9–T11; T9–T11 corren en secuencia (mismo archivo).
+
+### L11 — T9–T11 completos: estrategias de renderizado repartidas (2026-11-27)
+
+- Tres writers en secuencia sobre el mismo archivo, cada uno agregando `####` dentro de `N.2 Conceptos`, preguntas en `N.4` y notas en `N.5` (sin tocar `##`/`###`, así el índice no cambia):
+  - **Cap. 7 (T9):** RSC, Client Components (frontera, props serializables, composición con `children`) e hidratación (mismatch y causas). Medido por el writer: 104 archivos con `"use client"` en `apps/web/src`.
+  - **Cap. 8 (T10):** SSR, CSR, SSG (`generateStaticParams`) e ISR (`revalidate`, `revalidatePath`/`revalidateTag`, Cache Components / `use cache` + `cacheLife`). Afirmaciones documentales: no se corrió un build de Next 16.
+  - **Cap. 9 (T11):** streaming ampliado, Hybrid Rendering / PPR, y tabla comparativa de las ocho estrategias con links a las secciones.
+- Medido por el padre: artículo **4.022 líneas** (+549), 250 fences (par); menciones: CSR 11 (antes 0), hidratación 19 (antes 2), SSG/`generateStaticParams` 15 (antes 2), ISR 11.
+- `article-index.test.ts` + `public-copy-prohibited-terms.test.ts` → **28 passed** (re-ejecutado por el padre).
+- Risk: none — solo contenido del artículo.
