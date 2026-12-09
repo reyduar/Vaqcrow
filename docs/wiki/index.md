@@ -21,3 +21,4 @@ Una línea por página, en el orden en que conviene leerlas. El enlace y el nomb
 - [guia-para-emprendedores](guia-para-emprendedores.md): la guía educativa pública para la PyME que busca financiarse.
 - [que-es-real-y-que-es-simulado](que-es-real-y-que-es-simulado.md): las reglas de honestidad de la demo, en un solo lugar.
 - [react](react.md): qué es React, cómo actualiza la interfaz, dónde vive el estado y qué cambió en React 19.
+- [nextjs](nextjs.md): qué es el App Router de Next.js, las piezas con que arma una aplicación y cómo las aplica el sitio de Vaqcrow.

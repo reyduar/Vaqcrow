@@ -2,6 +2,13 @@
 
 En orden cronológico inverso. Una entrada por corrida. Prefijos: `ingest`, `lint`, `human`.
 
+## 2026-11-27 — ingest: Next.js App Router (guía de estudio)
+
+- Fuente nueva citada: `blog/guia-nextjs-app-router.md` (Blog).
+- Página nueva `nextjs.md` (tecnologia): qué es el App Router y por qué el servidor arma el HTML, las piezas (layout raíz, grupos de rutas, segmentos dinámicos con `params` en `Promise`, streaming, `next/link` y `usePathname`, Server Actions, `error.tsx` y `not-found.tsx`, Metadata API, `proxy.ts` en Next 16), estilos y fuentes, cómo lo aplica `apps/web` y qué no usa con su motivo.
+- `index.md`: alta de la línea de `nextjs`, al final del índice, después de `react`.
+- Sólo se tomaron hechos de las secciones «Así lo hace Vaqcrow» del artículo; el curso y su código (MIT) se citan en el Blog, no acá.
+
 ## 2026-10-23 — ingest: React Essentials (#617)
 
 - Fuente nueva citada: `blog/react-essentials.md` (Blog).

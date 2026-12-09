@@ -21,8 +21,8 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 - [~] T1–T5 — (abandonado, ver L4) cinco writers con 3–4 capítulos cada uno.
 - [x] T1 — Un capítulo por writer: `odd/tasks/nextjs-app-router-learn-guide-parts/chNN.md` para N = 00…16, escrito en tramos cortos. `S1-S5,S8,S10` · delegated · —
 - [x] T6 — Ensamblado: artículo final con frontmatter, introducción, índice, cierre y autoría. `S1,S2,S9` · delegated · —
-- [ ] T7 — Publicación: seed, pgTAP, gates de copy e índice, README, wiki. `S6,S7` · delegated · —
-- [ ] T8 — Verificación final (`pnpm run verify`, `pnpm run test:db` si Docker corre). `S1-S10` · parent · —
+- [x] T7 — Publicación: seed, pgTAP, gates de copy e índice, README, wiki. `S6,S7` · delegated · —
+- [~] T8 — Verificación final (verify OK; `test:db` pendiente: Docker no corre) (`pnpm run verify`, `pnpm run test:db` si Docker corre). `S1-S10` · parent · —
 
 ## Log
 
@@ -89,3 +89,19 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 - Denylist de copy público: 0 hits; sin HTML crudo ni wikilinks; 222 fences (par).
 - Título propuesto: «Next.js App Router: guía de estudio con el curso oficial» (el owner puede ajustarlo).
 - Los borradores se quitaron del árbol con `git rm` en el commit del artículo (el guard del writer rechaza borrar); quedan en `2f7aabd`.
+
+### L7 — T7 completo: publicación en blog y wiki (2026-11-27)
+
+- Seed `supabase/migrations/20261127120000_seed_blog_post_nextjs_guide.sql` (idempotente, misma cabecera y reversa que React Essentials, `published_at` `2026-11-27T12:00:00Z`) y pgTAP `supabase/tests/blog_post_nextjs_guide_seed.sql` (`plan(6)`).
+- Gate de copy público: el artículo y el resumen de la seed entran en `PUBLIC_TEXT`, más un test que fija el resumen contra la migración → `22 passed`. RED no observable: el contenido ya cumplía la denylist (medido en T6); no se fabricó.
+- README: «Hoy son seis» → «Hoy son nueve» (las seeds publicaban 8 filas; la lista omitía dependency-cruiser y React Essentials) y la guía sumada a «Artículos del Blog».
+- Wiki: `docs/wiki/nextjs.md` (`tecnologia`, fuente `blog/guia-nextjs-app-router.md`), línea en `index.md`, entrada `ingest` en `log.md`. `wiki-structure` + `wiki-public-copy` → `25 passed` (re-ejecutado por el padre); `wiki-corpus.test.ts` → `23 passed`.
+- **`test:db` no ejecutado**: el daemon de Docker no está corriendo; el pgTAP nuevo queda sin correr.
+- **Seed no aplicada al remoto**: el cuerpo viaja en la imagen de la API; la fila se aplica recién después del despliegue (precedente React Essentials L13).
+- Risk: none — contenido nuevo, una fila nueva en `blog_post`, refactor de tests sin cambiar sus aserciones.
+
+### L8 — T8: verificación (2026-11-27)
+
+- `pnpm run verify` → **exit 0** (lint, typecheck, test, build, boundaries; `test:boundaries` 191 passed), corrido por el padre.
+- Pendiente: `pnpm run test:db` / pgTAP de la seed (Docker apagado); merge y despliegue de la API; aplicar la seed al remoto después del despliegue y verificar `GET /blog/guia-nextjs-app-router`.
+- Slices: `2f7aabd` (borradores), `89e8331` (artículo + índice), commit de publicación (seed, pgTAP, gates, README, wiki).
