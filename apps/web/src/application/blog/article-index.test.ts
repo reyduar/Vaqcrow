@@ -20,7 +20,13 @@ import { describe, expect, it } from "vitest";
  */
 
 const WORKSPACE_MANIFEST = "pnpm-workspace.yaml";
-const ARTICLE = "react-essentials.md";
+/**
+ * Every Blog article that carries an in-article table of contents. Adding a
+ * guide here is the only registration step: the three checks below then fail on
+ * a dead anchor, an unindexed section or a duplicated slug for that article
+ * too.
+ */
+const ARTICLES = ["react-essentials.md", "guia-nextjs-app-router.md"] as const;
 
 function readBlogArticle(fileName: string, from: string = process.cwd()): string {
   let directory = from;
@@ -70,12 +76,12 @@ function indexAnchors(markdown: string): { readonly text: string; readonly ancho
   });
 }
 
-describe("React Essentials in-article index", () => {
-  const article = readBlogArticle(ARTICLE);
+describe.each(ARTICLES)("in-article index of %s", (article) => {
+  const markdown = readBlogArticle(article);
 
   it("points every index entry at a heading that exists", () => {
-    const slugs = headingSlugs(article);
-    const entries = indexAnchors(article);
+    const slugs = headingSlugs(markdown);
+    const entries = indexAnchors(markdown);
 
     expect(entries.length).toBeGreaterThan(0);
 
@@ -84,8 +90,8 @@ describe("React Essentials in-article index", () => {
   });
 
   it("indexes every section except the index itself and the closing blocks", () => {
-    const slugs = headingSlugs(article);
-    const indexed = new Set(indexAnchors(article).map((entry) => entry.anchor));
+    const slugs = headingSlugs(markdown);
+    const indexed = new Set(indexAnchors(markdown).map((entry) => entry.anchor));
     const notIndexedByDesign = new Set(["índice", "cierre", "autoría"]);
 
     const missing = [...slugs.keys()].filter(
@@ -95,7 +101,7 @@ describe("React Essentials in-article index", () => {
   });
 
   it("keeps heading slugs unique so two sections cannot share one anchor", () => {
-    const slugs = headingSlugs(article);
+    const slugs = headingSlugs(markdown);
     const titles = [...slugs.values()];
     expect(new Set(titles).size).toBe(titles.length);
   });

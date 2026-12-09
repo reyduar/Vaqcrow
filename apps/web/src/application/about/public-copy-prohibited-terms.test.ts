@@ -48,27 +48,31 @@ function collectStrings(value: unknown, out: string[] = []): string[] {
 const WORKSPACE_MANIFEST = "pnpm-workspace.yaml";
 
 /**
- * Reads one Blog article from `docs/guides/blog/` (#498). The slug is a bare
- * file name, and the guides root is resolved by walking up to the workspace
- * manifest — never by counting `..` levels — mirroring
- * `infrastructure/guides/read-guide-source.ts`.
+ * Resolves the workspace root by walking up to the workspace manifest — never by
+ * counting `..` levels — mirroring `infrastructure/guides/read-guide-source.ts`.
  */
-function readBlogArticle(fileName: string, from: string = process.cwd()): string {
+function workspaceRoot(from: string = process.cwd()): string {
   let directory = from;
-  let root: string | undefined;
   for (let depth = 0; depth < 8; depth += 1) {
-    if (existsSync(join(directory, WORKSPACE_MANIFEST))) {
-      root = directory;
-      break;
-    }
+    if (existsSync(join(directory, WORKSPACE_MANIFEST))) return directory;
     const parent = dirname(directory);
     if (parent === directory) break;
     directory = parent;
   }
-  if (root === undefined) {
-    throw new Error(`No ${WORKSPACE_MANIFEST} above ${from}; cannot resolve docs/guides/blog`);
-  }
-  return readFileSync(join(root, "docs", "guides", "blog", fileName), "utf8");
+  throw new Error(`No ${WORKSPACE_MANIFEST} above ${from}; cannot resolve the workspace root`);
+}
+
+/**
+ * Reads one Blog article from `docs/guides/blog/` (#498). The slug is a bare
+ * file name.
+ */
+function readBlogArticle(fileName: string): string {
+  return readFileSync(join(workspaceRoot(), "docs", "guides", "blog", fileName), "utf8");
+}
+
+/** Reads a repository file by its path segments from the workspace root. */
+function readRepoFile(...segments: string[]): string {
+  return readFileSync(join(workspaceRoot(), ...segments), "utf8");
 }
 
 /** Drops a leading `---` front-matter block (S8: front matter is not body text). */
@@ -140,6 +144,21 @@ const DEPENDENCY_CRUISER_ARTICLE_TEXT = stripFrontMatter(readBlogArticle(DEPENDE
 const REACT_ESSENTIALS_ARTICLE_SOURCE = "react-essentials.md";
 const REACT_ESSENTIALS_ARTICLE_TEXT = stripFrontMatter(readBlogArticle(REACT_ESSENTIALS_ARTICLE_SOURCE));
 /**
+ * The Next.js App Router study guide is a public Blog article too (Blog and
+ * assistant wiki).
+ */
+const NEXTJS_GUIDE_ARTICLE_SOURCE = "guia-nextjs-app-router.md";
+const NEXTJS_GUIDE_ARTICLE_TEXT = stripFrontMatter(readBlogArticle(NEXTJS_GUIDE_ARTICLE_SOURCE));
+/**
+ * The seed row's summary is the listing copy the Blog shows for that article
+ * (`GET /blog`), so it is public copy as well. It is pinned here and asserted
+ * against the migration, so the scanned sentence cannot drift from the seeded
+ * one.
+ */
+const NEXTJS_GUIDE_SEED_SUMMARY =
+  "Una guía de estudio en español del App Router de Next.js, capítulo por capítulo, sobre el curso oficial Next.js Learn «dashboard-app»: conceptos, la práctica del dashboard paso a paso, preguntas de repaso reformuladas y cómo aplica cada concepto el sitio de Vaqcrow.";
+const NEXTJS_GUIDE_SEED_MIGRATION = "20261127120000_seed_blog_post_nextjs_guide.sql";
+/**
  * Feature #499: the help assistant's web-side chrome (labels, placeholders and
  * the failure/access strings) is public copy too, so it runs through the same
  * denylist as the copy above. The four fixed answers (out-of-scope,
@@ -162,6 +181,8 @@ const PUBLIC_TEXT = [
   LLM_WIKI_ARTICLE_TEXT,
   DEPENDENCY_CRUISER_ARTICLE_TEXT,
   REACT_ESSENTIALS_ARTICLE_TEXT,
+  NEXTJS_GUIDE_ARTICLE_TEXT,
+  NEXTJS_GUIDE_SEED_SUMMARY,
   ASSISTANT_TEXT
 ].join("\n");
 
@@ -234,6 +255,13 @@ describe("Blog article copy (#498)", () => {
     expect(BLOG_ARTICLE_TEXT).toContain("> Es una demo.");
     // A leading `title` + `tags` block, per `docs/guides/storybook.md` (S8).
     expect(readBlogArticle(BLOG_ARTICLE_SOURCE)).toMatch(/^---\r?\n[\s\S]*?\r?\n---\r?\n/);
+  });
+});
+
+describe("Next.js App Router guide copy", () => {
+  it("scans the seed row's listing summary and keeps it in step with the migration", () => {
+    const migration = readRepoFile("supabase", "migrations", NEXTJS_GUIDE_SEED_MIGRATION);
+    expect(migration).toContain(NEXTJS_GUIDE_SEED_SUMMARY);
   });
 });
 
