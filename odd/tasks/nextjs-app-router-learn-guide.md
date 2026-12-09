@@ -1,0 +1,82 @@
+# Next.js App Router: guía de estudio para el blog
+
+Objetivo: un artículo nuevo del blog, en español, que use como índice los 17 capítulos (0–16) de Next.js Learn «dashboard-app» (App Router), con explicación propia, preguntas de repaso reformuladas, la práctica del dashboard y un recuadro «Así lo hace Vaqcrow»; publicado en el blog y en la wiki del asistente.
+Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del owner) · Slug: `guia-nextjs-app-router` · Runner: `pnpm run verify` (+ `pnpm run test:db` para la seed). Precedente: `odd/tasks/react-essentials-blog-and-wiki.md`.
+
+## Specs
+
+- **S1 — Idioma.** «Todo el contenido del blog en espanhol».
+- **S2 — Índice.** «Tomar como indice de contenido todos los items del Next learn». Los 17 capítulos, en orden, son las secciones `##` del artículo, con tabla de contenidos enlazada al inicio (anclas que resuelven en el blog renderizado, gate `article-index.test.ts`).
+- **S3 — Preguntas y respuestas.** «Entiendo que cada contenido tiene ejercicios y problemas que resolver, usar el contenido como material de estudio y ver la preguntas y respuestas de cada en el blog.» Decisión del owner: preguntas **reformuladas** con su respuesta y el porqué, nunca copiadas textualmente.
+- **S4 — La práctica.** «Me gusta todo el contendio que tiene el sitio para ir desarrollando una app, si podemos agregar al blog todo eso seria buenisimo como una practica.» Cada capítulo incluye los pasos de la práctica del dashboard resumidos, con el código necesario (código de `vercel/next-learn`, MIT, citado).
+- **S5 — Fuentes.** Las 17 URLs del L1. Decisión del owner: «Guía original + preguntas reformuladas» — prosa propia, sin traducir el curso textualmente, link al capítulo original en cada sección.
+- **S6 — Publicación.** «Ya sabes donde crear el archivo .md y como publicar el blog en la app». Alcance (precedente React Essentials): `docs/guides/blog/guia-nextjs-app-router.md`, seed migration en `public.blog_post`, test pgTAP, alta en `public-copy-prohibited-terms.test.ts` y `article-index.test.ts` si lo requieren, conteo de artículos del README.
+- **S7 — Wiki del asistente.** Decisión del owner: página `docs/wiki/<slug>.md` + `index.md` + `log.md`.
+- **S8 — «Así lo hace Vaqcrow».** Decisión del owner: por capítulo, cómo `apps/web` (Next `^16.3.5`, React `^19.3.0`) aplica el concepto, con rutas reales del repo; si Vaqcrow no lo aplica, se dice.
+- **S9 — Atribución.** Decisión del owner: sección final `## Autoría` con «Pensado por Ariel Duarte. Redactado y mejorado con AI.» y crédito a Next.js Learn como fuente.
+- **S10 — Veracidad.** Cada API y afirmación técnica se verifica contra la documentación oficial vigente de Next.js; si el curso quedó atrás respecto de Next 16, se advierte con un callout.
+
+## Tasks
+
+- [~] T1–T5 — (abandonado, ver L4) cinco writers con 3–4 capítulos cada uno.
+- [x] T1 — Un capítulo por writer: `odd/tasks/nextjs-app-router-learn-guide-parts/chNN.md` para N = 00…16, escrito en tramos cortos. `S1-S5,S8,S10` · delegated · —
+- [ ] T6 — Ensamblado: artículo final con frontmatter, introducción, índice, cierre y autoría. `S1,S2,S9` · delegated · —
+- [ ] T7 — Publicación: seed, pgTAP, gates de copy e índice, README, wiki. `S6,S7` · delegated · —
+- [ ] T8 — Verificación final (`pnpm run verify`, `pnpm run test:db` si Docker corre). `S1-S10` · parent · —
+
+## Log
+
+### L1 — Pedido original (verbatim)
+
+> estoy queriendo armar un nuevo post para mi blog sobre next.js y quiero tomar como fuente el sitio learn que tiene Next de App Router https://nextjs.org/learn#course-chapters con sus 0-16 chapters, voy a dejar mis ideas;
+> 1. Todo el contenido del blog en espanhol
+> 2. Tomar como indice de contenido todos los items del Next learn
+> 3. Entiendo que cada contenido tiene ejercicios y problemas que resolver, usar el contenido como material de estudio y ver la preguntas y respuestas de cada en el blog.
+> 4. Me gusta todo el contendio que tiene el sitio para ir desarrollando una app, si podemos agregar al blog todo eso seria buenisimo como una practica.
+> 5. Te voy a dejar todos los links de contenido;
+> https://nextjs.org/learn/dashboard-app
+> https://nextjs.org/learn/dashboard-app/getting-started
+> https://nextjs.org/learn/dashboard-app/css-styling
+> https://nextjs.org/learn/dashboard-app/optimizing-fonts-images
+> https://nextjs.org/learn/dashboard-app/creating-layouts-and-pages
+> https://nextjs.org/learn/dashboard-app/navigating-between-pages
+> https://nextjs.org/learn/dashboard-app/setting-up-your-database
+> https://nextjs.org/learn/dashboard-app/fetching-data
+> https://nextjs.org/learn/dashboard-app/static-and-dynamic-rendering
+> https://nextjs.org/learn/dashboard-app/streaming
+> https://nextjs.org/learn/dashboard-app/adding-search-and-pagination
+> https://nextjs.org/learn/dashboard-app/mutating-data
+> https://nextjs.org/learn/dashboard-app/error-handling
+> https://nextjs.org/learn/dashboard-app/improving-accessibility
+> https://nextjs.org/learn/dashboard-app/adding-authentication
+> https://nextjs.org/learn/dashboard-app/adding-metadata
+> https://nextjs.org/learn/dashboard-app/next-steps
+> 6. Ya sabes donde crear el archivo .md y como publicar el blog en la app, cualquier acceso que te este faltando solo hazmelo saber
+
+### L2 — Decisiones del owner (2026-11-27)
+
+- Advertencia previa: el texto y los quizzes de Next.js Learn tienen derechos de Vercel; el código de `vercel/next-learn` es MIT.
+- Formato: **una guía única con índice**.
+- Fuente: **guía original + preguntas reformuladas**.
+- Extras: **página en la wiki del asistente**, **recuadro «Así lo hace Vaqcrow»**, **atribución al final**.
+- GitHub: **solo rama, sin issue**.
+
+### L3 — Hallazgos de exploración
+
+- Las páginas del curso se pueden descargar con `curl -sL -A "Mozilla/5.0"`; el texto del capítulo está en el HTML. El quiz no aparece en el texto visible: viaja en el payload embebido en `<script>` (hay que buscarlo ahí).
+- Pipeline de publicación: igual que React Essentials (L3 de su bitácora): `GET /blog` lista filas de `blog_post`; el cuerpo sale del `.md` empaquetado en la imagen de la API; la seed se aplica al remoto recién después del despliegue.
+
+### L4 — Primer intento fallido y cambio de enfoque (2026-11-27)
+
+- Los cinco writers (T1–T5 originales, 3–4 capítulos cada uno) terminaron sin escribir ningún archivo: tres `timed_out: stalled for 4 min` y dos `failed: process cleanup unconfirmed`, después de 26–42 llamadas a herramientas cada uno.
+- Hipótesis: cada writer intentaba emitir ~800–1.000 líneas en una sola escritura después de una investigación larga; la generación sin actividad de herramientas supera la ventana de bloqueo de 4 minutos.
+- Cambio: el padre pre-descarga el curso a `/tmp/nextlearn/chNN.html` y extrae texto visible + quiz a `/tmp/nextlearn/chNN.txt` (quiz hallado en el payload RSC para 02–10, 12 y 14; 11, 13, 15 y 16 sin quiz detectado por la extracción; `ch00.txt` vacío, la intro se lee del HTML). Un writer por capítulo, escribiendo sección por sección (tramos de ≤ ~80 líneas).
+
+### L5 — T1 completo: 17 borradores (2026-11-27)
+
+- Tres lotes de writers en paralelo (00–05, 06–11, 12–16), uno por capítulo, escribiendo sección por sección: **17/17 terminaron**, sin bloqueos. El cambio de L4 resolvió el problema.
+- Medido por el padre: 17 archivos, **3.323 líneas** en total, fences balanceados en todos, cinco `###` fijos por capítulo (cuatro en el 16, que no tiene práctica).
+- Quiz del curso usado donde existe; capítulos sin quiz detectado (00, 01, 11, 13, 15, 16) llevan preguntas propias.
+- Desvíos respecto de Next 16 advertidos con `> [!warning]` (p. ej. `middleware.ts` → `proxy.ts`, `params`/`searchParams` como `Promise`, caché de `fetch` y Cache Components, `prefetch`).
+- «Así lo hace Vaqcrow» cita rutas reales; hallazgos honestos: `apps/web` no usa `next/image`, Server Actions, `error.tsx`/`not-found.tsx` ni la Metadata API por ruta, y la web nunca habla con Postgres.
+- Pendiente para el ensamblado: los cinco `###` fijos se repiten 17 veces y deben desambiguarse (el gate `article-index.test.ts` rechaza slugs duplicados).
