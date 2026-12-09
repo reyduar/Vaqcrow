@@ -20,7 +20,7 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 
 - [~] T1–T5 — (abandonado, ver L4) cinco writers con 3–4 capítulos cada uno.
 - [x] T1 — Un capítulo por writer: `odd/tasks/nextjs-app-router-learn-guide-parts/chNN.md` para N = 00…16, escrito en tramos cortos. `S1-S5,S8,S10` · delegated · —
-- [ ] T6 — Ensamblado: artículo final con frontmatter, introducción, índice, cierre y autoría. `S1,S2,S9` · delegated · —
+- [x] T6 — Ensamblado: artículo final con frontmatter, introducción, índice, cierre y autoría. `S1,S2,S9` · delegated · —
 - [ ] T7 — Publicación: seed, pgTAP, gates de copy e índice, README, wiki. `S6,S7` · delegated · —
 - [ ] T8 — Verificación final (`pnpm run verify`, `pnpm run test:db` si Docker corre). `S1-S10` · parent · —
 
@@ -80,3 +80,12 @@ Rama: `Feat_Next_js_App_Router_learn_study_guide_blog` (sin issue, decisión del
 - Desvíos respecto de Next 16 advertidos con `> [!warning]` (p. ej. `middleware.ts` → `proxy.ts`, `params`/`searchParams` como `Promise`, caché de `fetch` y Cache Components, `prefetch`).
 - «Así lo hace Vaqcrow» cita rutas reales; hallazgos honestos: `apps/web` no usa `next/image`, Server Actions, `error.tsx`/`not-found.tsx` ni la Metadata API por ruta, y la web nunca habla con Postgres.
 - Pendiente para el ensamblado: los cinco `###` fijos se repiten 17 veces y deben desambiguarse (el gate `article-index.test.ts` rechaza slugs duplicados).
+
+### L6 — T6 completo: artículo ensamblado (2026-11-27)
+
+- `docs/guides/blog/guia-nextjs-app-router.md` construido por script desde los 17 borradores (sin re-tipear contenido): **3.474 líneas**, 20 `##`, 84 `###` (numerados `N.1`…`N.5`; el 16 sin práctica), 98 `####` únicos, **101 entradas de índice, 101/101 anclas resuelven** con `github-slugger`.
+- Prueba de preservación del writer: las 3.323 líneas de los borradores (menos los 84 `###` renombrados) aparecen textuales y en orden en el artículo.
+- `article-index.test.ts` pasa a una tabla `ARTICLES` con `describe.each`: React Essentials y la guía corren los mismos tres chequeos. RED (`ENOENT`, el artículo no existía) → GREEN `6 passed (6)`; spot check del padre: `6 passed (6)`.
+- Denylist de copy público: 0 hits; sin HTML crudo ni wikilinks; 222 fences (par).
+- Título propuesto: «Next.js App Router: guía de estudio con el curso oficial» (el owner puede ajustarlo).
+- Los borradores se quitaron del árbol con `git rm` en el commit del artículo (el guard del writer rechaza borrar); quedan en `2f7aabd`.
