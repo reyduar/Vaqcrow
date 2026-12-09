@@ -141,3 +141,9 @@ Medición previa en el artículo (grep, case-insensitive): CSR 0 menciones, hidr
 - Medido por el padre: artículo **4.022 líneas** (+549), 250 fences (par); menciones: CSR 11 (antes 0), hidratación 19 (antes 2), SSG/`generateStaticParams` 15 (antes 2), ISR 11.
 - `article-index.test.ts` + `public-copy-prohibited-terms.test.ts` → **28 passed** (re-ejecutado por el padre).
 - Risk: none — solo contenido del artículo.
+
+### L12 — PR #623 y el test con fecha vencida (2026-12-09)
+
+- PR #623 abierta con la cuenta `reyduar` (token solo para ese comando; la activa de `gh`, `aduartekopiustech`, no es colaboradora).
+- CI: `Quality gates` falló por un test ajeno: `marketplace.route.test.ts:302` (`expected 'refunding' to be 'funding'`), fixture con `deadline` 2026-12-01 contra el reloj real. El `verify` local había pasado por la caché de turbo; corrido sin caché, falla igual.
+- Decisión del owner: fix aparte → PR #624 (`fix/api-marketplace-test-expired-deadline`, reloj fijado con `vi.useFakeTimers`), CI verde, mergeada 2026-12-09 (`e7cfe41`). `main` se trajo a esta rama.
